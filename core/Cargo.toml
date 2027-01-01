@@ -31,6 +31,9 @@ toml = "0.8"
 url = "2.5.8"
 zip = { version = "7.2.0", default-features = false, features = ["deflate"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+ring = "0.17.14"
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",

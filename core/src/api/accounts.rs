@@ -629,12 +629,137 @@ fn neorf_dpapi_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
     Ok(plain)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+const NEORF_MACOS_KEYCHAIN_SERVICE: &str = "NeoRF.Launcher";
+#[cfg(target_os = "macos")]
+const NEORF_MACOS_KEYCHAIN_ACCOUNT: &str = "accounts-master-key";
+#[cfg(target_os = "macos")]
+const NEORF_MACOS_PAYLOAD_MAGIC: &[u8; 4] = b"NRF1";
+
+#[cfg(target_os = "macos")]
+fn neorf_macos_keychain_read_key() -> Result<Option<Vec<u8>>, String> {
+    let output = std::process::Command::new("/usr/bin/security")
+        .args([
+            "find-generic-password",
+            "-s",
+            NEORF_MACOS_KEYCHAIN_SERVICE,
+            "-a",
+            NEORF_MACOS_KEYCHAIN_ACCOUNT,
+            "-w",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map_err(|error| format!("无法访问 macOS 钥匙串：{error}"))?;
+    if !output.status.success() {
+        return Ok(None);
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(text.trim())
+        .map_err(|_| "macOS 钥匙串中的账号密钥格式损坏".to_owned())?;
+    if decoded.len() != 32 {
+        return Err("macOS 钥匙串中的账号密钥长度不正确".to_owned());
+    }
+    Ok(Some(decoded))
+}
+
+#[cfg(target_os = "macos")]
+fn neorf_macos_keychain_write_key(key: &[u8]) -> Result<(), String> {
+    let encoded = base64::engine::general_purpose::STANDARD.encode(key);
+    let status = std::process::Command::new("/usr/bin/security")
+        .args([
+            "add-generic-password",
+            "-U",
+            "-s",
+            NEORF_MACOS_KEYCHAIN_SERVICE,
+            "-a",
+            NEORF_MACOS_KEYCHAIN_ACCOUNT,
+            "-w",
+            &encoded,
+        ])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|error| format!("无法写入 macOS 钥匙串：{error}"))?;
+    if !status.success() {
+        return Err("无法把账号密钥写入 macOS 钥匙串".to_owned());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn neorf_macos_master_key() -> Result<Vec<u8>, String> {
+    if let Some(key) = neorf_macos_keychain_read_key()? {
+        return Ok(key);
+    }
+    use ring::rand::SecureRandom;
+    let mut key = vec![0u8; 32];
+    ring::rand::SystemRandom::new()
+        .fill(&mut key)
+        .map_err(|_| "无法生成账号加密密钥".to_owned())?;
+    neorf_macos_keychain_write_key(&key)?;
+    Ok(key)
+}
+
+#[cfg(target_os = "macos")]
+fn neorf_macos_seal(data: &[u8], nonce: &[u8; 12]) -> Result<Vec<u8>, String> {
+    use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+    let key = neorf_macos_master_key()?;
+    let unbound = UnboundKey::new(&AES_256_GCM, &key)
+        .map_err(|_| "初始化账号加密密钥失败".to_owned())?;
+    let sealing = LessSafeKey::new(unbound);
+    let mut sealed = data.to_vec();
+    sealing
+        .seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(*nonce),
+            Aad::empty(),
+            &mut sealed,
+        )
+        .map_err(|_| "加密账号数据失败".to_owned())?;
+    let mut output = Vec::with_capacity(4 + 12 + sealed.len());
+    output.extend_from_slice(NEORF_MACOS_PAYLOAD_MAGIC);
+    output.extend_from_slice(nonce);
+    output.extend_from_slice(&sealed);
+    Ok(output)
+}
+
+#[cfg(target_os = "macos")]
+fn neorf_dpapi_protect(data: &[u8]) -> Result<Vec<u8>, String> {
+    use ring::rand::SecureRandom;
+    let mut nonce = [0u8; 12];
+    ring::rand::SystemRandom::new()
+        .fill(&mut nonce)
+        .map_err(|_| "无法生成账号加密随机数".to_owned())?;
+    neorf_macos_seal(data, &nonce)
+}
+
+#[cfg(target_os = "macos")]
+fn neorf_dpapi_unprotect(data: &[u8]) -> Result<Vec<u8>, String> {
+    use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+    if data.len() < 4 + 12 + 16 || &data[..4] != NEORF_MACOS_PAYLOAD_MAGIC {
+        return Err("账号保护数据格式损坏".to_owned());
+    }
+    let mut nonce = [0u8; 12];
+    nonce.copy_from_slice(&data[4..16]);
+    let key = neorf_macos_master_key()?;
+    let unbound = UnboundKey::new(&AES_256_GCM, &key)
+        .map_err(|_| "初始化账号加密密钥失败".to_owned())?;
+    let opening = LessSafeKey::new(unbound);
+    let mut plain = data[16..].to_vec();
+    let decrypted = opening
+        .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut plain)
+        .map_err(|_| "账号数据解密失败".to_owned())?;
+    Ok(decrypted.to_vec())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn neorf_dpapi_protect(_data: &[u8]) -> Result<Vec<u8>, String> {
     Err("当前系统没有可用的账号凭据保护".to_owned())
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn neorf_dpapi_unprotect(_data: &[u8]) -> Result<Vec<u8>, String> {
     Err("当前系统没有可用的账号凭据保护".to_owned())
 }

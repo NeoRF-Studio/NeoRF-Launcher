@@ -208,7 +208,12 @@ void main() {
     expect(find.text('版本 0.1.0-rc.1'), findsOneWidget);
     expect(find.text('星川羽衣'), findsOneWidget);
     expect(find.text('NeoRF 的开发者'), findsOneWidget);
-    expect(find.byKey(const ValueKey('check-update')), findsOneWidget);
+    expect(
+      Platform.isMacOS
+          ? find.text('获取更新')
+          : find.byKey(const ValueKey('check-update')),
+      findsOneWidget,
+    );
     expect(
       find.byWidgetPredicate(
         (widget) =>

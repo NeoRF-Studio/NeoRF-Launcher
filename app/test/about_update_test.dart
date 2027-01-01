@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:neorf_launcher/neorf_updates.dart';
@@ -56,6 +58,11 @@ void main() {
     );
     await tester.pump();
     expect(find.text('NeoRF 的开发者'), findsOneWidget);
+    if (Platform.isMacOS) {
+      expect(find.text('获取更新'), findsOneWidget);
+      expect(service.checks, 0);
+      return;
+    }
     expect(find.text('检查更新'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('check-update')));

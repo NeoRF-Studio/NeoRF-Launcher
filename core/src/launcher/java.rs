@@ -302,9 +302,44 @@ fn neorf_extract_zip(
             continue;
         }
         if entry.is_symlink() {
-            return Err(NeoRFError::Integrity(format!(
-                "Java archive contains a symbolic link: {relative:?}"
-            )));
+            #[cfg(unix)]
+            {
+                let mut link = Vec::new();
+                entry
+                    .by_ref()
+                    .take(4097)
+                    .read_to_end(&mut link)
+                    .map_err(|source| neorf_io_error(&destination, source))?;
+                if link.len() > 4096 {
+                    return Err(NeoRFError::Integrity(format!(
+                        "Java archive symbolic link target is too long: {relative:?}"
+                    )));
+                }
+                let link = String::from_utf8(link).map_err(|_| {
+                    NeoRFError::Integrity(format!(
+                        "Java archive contains an invalid symbolic link: {relative:?}"
+                    ))
+                })?;
+                neorf_validate_symlink_target(&relative, &link)?;
+                if let Some(parent) = destination.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|source| neorf_io_error(parent, source))?;
+                }
+                if std::fs::symlink_metadata(&destination).is_ok() {
+                    std::fs::remove_file(&destination)
+                        .map_err(|source| neorf_io_error(&destination, source))?;
+                }
+                std::os::unix::fs::symlink(&link, &destination)
+                    .map_err(|source| neorf_io_error(&destination, source))?;
+                continue;
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = &destination;
+                return Err(NeoRFError::Integrity(format!(
+                    "Java archive contains a symbolic link: {relative:?}"
+                )));
+            }
         }
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent).map_err(|source| neorf_io_error(parent, source))?;
@@ -330,6 +365,45 @@ fn neorf_extract_zip(
         }
         drop(output);
         neorf_set_mode(&destination, entry.unix_mode())?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn neorf_validate_symlink_target(relative: &Path, target: &str) -> Result<(), NeoRFError> {
+    use std::path::Component;
+    if target.is_empty() || Path::new(target).is_absolute() {
+        return Err(NeoRFError::Integrity(format!(
+            "Java archive symbolic link target is invalid: {relative:?}"
+        )));
+    }
+    let mut depth = relative
+        .parent()
+        .map(|parent| {
+            parent
+                .components()
+                .filter(|component| matches!(component, Component::Normal(_)))
+                .count()
+        })
+        .unwrap_or(0);
+    for component in Path::new(target).components() {
+        match component {
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if depth == 0 {
+                    return Err(NeoRFError::Integrity(format!(
+                        "Java archive symbolic link escapes target: {relative:?}"
+                    )));
+                }
+                depth -= 1;
+            }
+            Component::RootDir | Component::Prefix(_) => {
+                return Err(NeoRFError::Integrity(format!(
+                    "Java archive symbolic link target is invalid: {relative:?}"
+                )));
+            }
+        }
     }
     Ok(())
 }

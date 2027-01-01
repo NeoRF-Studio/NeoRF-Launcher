@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
@@ -11,11 +12,13 @@ import 'src/rust/frb_generated.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final portable = NeoRFPortablePaths.resolve();
-  try {
-    await neorfMigrateLegacyPortableData(portable);
-  } catch (error) {
-    stderr.writeln('NeoRF data migration failed: $error');
+  final portable = Platform.isWindows ? NeoRFPortablePaths.resolve() : null;
+  if (portable != null) {
+    try {
+      await neorfMigrateLegacyPortableData(portable);
+    } catch (error) {
+      stderr.writeln('NeoRF data migration failed: $error');
+    }
   }
   final window = WindowManager.instance.getCurrent();
   if (window != null) {
@@ -33,13 +36,26 @@ Future<void> main() async {
   }
 
   final controller = AppController(
-    supportDirectory: portable.configDirectory,
-    portableRoot: portable.home,
+    supportDirectory: portable?.configDirectory,
+    portableRoot: portable?.home,
   );
   try {
-    final coreLibrary = File(
-      '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}neorf_core.dll',
-    );
+    final executableDirectory = File(Platform.resolvedExecutable).parent;
+    final coreLibrary = Platform.isMacOS
+        ? File(
+            p.normalize(
+              p.join(
+                executableDirectory.path,
+                '..',
+                'Frameworks',
+                'libneorf_core.dylib',
+              ),
+            ),
+          )
+        : File(p.join(executableDirectory.path, 'neorf_core.dll'));
+    if (Platform.isMacOS && !coreLibrary.existsSync()) {
+      throw StateError('NeoRF core library not found: ${coreLibrary.path}');
+    }
     await NeoRFRust.init(
       externalLibrary: coreLibrary.existsSync()
           ? ExternalLibrary.open(coreLibrary.path)

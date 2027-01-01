@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_controller.dart';
 import '../app_models.dart';
@@ -1224,6 +1226,22 @@ class _AboutPanelState extends State<AboutPanel> {
     }
   }
 
+  Future<void> _openReleases() async {
+    try {
+      final opened = await launchUrl(
+        Uri.parse('$neorfGitHubRepositoryUrl/releases'),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened && mounted) {
+        neorfShowMessage(context, '无法打开 NeoRF Releases 页面', error: true);
+      }
+    } catch (error) {
+      if (mounted) {
+        neorfShowMessage(context, neorfErrorMessage(error), error: true);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -1249,11 +1267,16 @@ class _AboutPanelState extends State<AboutPanel> {
                   ),
                   title: 'NeoRF Launcher',
                   detail: '版本 $neorfVersion',
-                  trailing: _UpdateButton(
-                    controller: _update,
-                    onCheck: _checkForUpdate,
-                    onInstall: _installUpdate,
-                  ),
+                  trailing: Platform.isMacOS
+                      ? OutlinedButton(
+                          onPressed: () => unawaited(_openReleases()),
+                          child: const Text('获取更新'),
+                        )
+                      : _UpdateButton(
+                          controller: _update,
+                          onCheck: _checkForUpdate,
+                          onInstall: _installUpdate,
+                        ),
                 ),
                 const SizedBox(height: 24),
                 _AboutRow(

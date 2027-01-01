@@ -1396,7 +1396,7 @@ class _ImportAccountState extends State<_ImportAccount> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const NeoRFNotice(
-            message: '粘贴 NeoRF 内核格式的账号 JSON。内容包含登录令牌，导入后会由 Windows DPAPI 加密保存；不要粘贴到聊天或公开位置。',
+            message: '粘贴 NeoRF 内核格式的账号 JSON。内容包含登录令牌，导入后会由系统凭据保护机制加密保存；不要粘贴到聊天或公开位置。',
             kind: NeoRFNoticeKind.warning,
           ),
           const SizedBox(height: 14),

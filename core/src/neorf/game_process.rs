@@ -196,8 +196,6 @@ impl NeoRFChildJob {
     fn attach(_child: &Child) -> Option<Self> {
         Some(Self)
     }
-
-    fn terminate(&self) {}
 }
 
 fn neorf_terminate_child(job: Option<&NeoRFChildJob>, child: &mut Child) {
@@ -311,9 +309,14 @@ mod tests {
         Option<ChildStderr>,
         NeoRFStartRegistration,
     ) {
-        let mut command = Command::new("cmd.exe");
+        let mut command = if cfg!(windows) {
+            Command::new("cmd.exe")
+        } else {
+            Command::new("/bin/sh")
+        };
+        let shell_flag = if cfg!(windows) { "/C" } else { "-c" };
         command
-            .args(["/C", &args.join(" ")])
+            .args([shell_flag, &args.join(" ")])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
@@ -332,7 +335,11 @@ mod tests {
         let (session, pid, child, stdout, stderr, registration) = start_fixture(
             &manager,
             "logs-ready",
-            &["echo token secret-token& echo Sound engine started& ping -n 21 127.0.0.1 >nul"],
+            &[if cfg!(windows) {
+                "echo token secret-token& echo Sound engine started& ping -n 21 127.0.0.1 >nul"
+            } else {
+                "echo token secret-token; echo Sound engine started; sleep 20"
+            }],
         )
         .await;
         manager.set_secrets(vec!["secret-token".to_owned()]);
@@ -373,7 +380,11 @@ mod tests {
         let (session, pid, child, stdout, stderr, registration) = start_fixture(
             &manager,
             "natural-exit",
-            &["echo Sound engine started& ping -n 2 127.0.0.1 >nul& exit /b 7"],
+            &[if cfg!(windows) {
+                "echo Sound engine started& ping -n 2 127.0.0.1 >nul& exit /b 7"
+            } else {
+                "echo Sound engine started; sleep 0.2; exit 7"
+            }],
         )
         .await;
         neorf_spawn_supervisor(
@@ -398,7 +409,16 @@ mod tests {
     async fn stop_without_a_window_terminates_the_owned_child_and_permits_relaunch() {
         let manager = NeoRFGameManager::new();
         let (session, pid, child, stdout, stderr, registration) =
-            start_fixture(&manager, "force-stop", &["ping -n 31 127.0.0.1 >nul"]).await;
+            start_fixture(
+                &manager,
+                "force-stop",
+                &[if cfg!(windows) {
+                    "ping -n 31 127.0.0.1 >nul"
+                } else {
+                    "sleep 30"
+                }],
+            )
+            .await;
         neorf_spawn_supervisor(
             manager.clone(),
             session,

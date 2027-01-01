@@ -1,0 +1,87 @@
+name: Issue Build
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    if: >-
+      github.event.issue.pull_request == null &&
+      contains(github.event.comment.body, '@bot build') &&
+      (github.event.comment.author_association == 'OWNER' ||
+      github.event.comment.author_association == 'MEMBER' ||
+      github.event.comment.author_association == 'COLLABORATOR')
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.100.1'
+          targets: x86_64-pc-windows-msvc
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+      - name: Build NeoRF
+        shell: pwsh
+        run: ./tools/NeoRFBuild.ps1
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v7
+        with:
+          name: NeoRF-Windows
+          path: dist/NeoRF.exe
+          if-no-files-found: error
+
+  build-macos:
+    if: >-
+      github.event.issue.pull_request == null &&
+      contains(github.event.comment.body, '@bot build') &&
+      (github.event.comment.author_association == 'OWNER' ||
+      github.event.comment.author_association == 'MEMBER' ||
+      github.event.comment.author_association == 'COLLABORATOR')
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.100.1'
+          targets: aarch64-apple-darwin
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+      - name: Build NeoRF
+        working-directory: app
+        run: flutter build macos --release --no-codesign
+      - name: Package macOS app
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent \
+            app/build/macos/Build/Products/Release/neorf_launcher.app \
+            dist/NeoRF-macOS-arm64.zip
+      - name: Upload macOS build
+        uses: actions/upload-artifact@v7
+        with:
+          name: NeoRF-macOS-arm64
+          path: dist/NeoRF-macOS-arm64.zip
+          if-no-files-found: error

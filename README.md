@@ -1,6 +1,6 @@
 # NeoRF
 
-NeoRF 是一个开源、便携的 Windows Minecraft: Java Edition 启动器，把版本安装、账号管理、资源下载、实例管理和游戏启动集中在一个界面中。
+NeoRF 是一个开源的 Windows 和 Apple Silicon Mac Minecraft: Java Edition 启动器，把版本安装、账号管理、资源下载、实例管理和游戏启动集中在一个界面中。
 
 ![NeoRF 启动页](docs/images/home.png)
 
@@ -12,9 +12,7 @@ NeoRF 让你可以在同一个地方完成 Minecraft 的安装和日常管理：
 - 管理多个账号并快速切换。
 - 搜索和下载 Mod、整合包、光影与资源包。
 - 管理多个实例并查看运行日志。
-- 通过 GitHub Releases 检查更新。
-
-启动器采用便携式数据布局，不需要安装，配置和游戏数据都保存在 `NeoRF.exe` 所在目录。
+- Windows 版可通过 GitHub Releases 检查并安装更新；macOS 版可从 Releases 手动获取更新。
 
 ## 主要功能
 
@@ -24,31 +22,27 @@ NeoRF 让你可以在同一个地方完成 Minecraft 的安装和日常管理：
 - 支持 Mod、整合包、光影和资源包。
 - 支持实例选择、编辑、修复、删除和磁盘占用统计。
 - 支持查看日志、分析崩溃和预览启动命令。
-- 启动时自动检查更新，也可以在“设置 > 关于”中手动检查。
+- Windows 版启动时检查 GitHub Releases，并支持自动安装更新；macOS 版可从“设置 > 关于”打开 Releases 页面获取更新。
 
 ## 开始使用
 
 ### 系统要求
 
 - Windows x64。
+- macOS 12 或更高版本，Apple Silicon。
 - 安装游戏、加载器和资源时需要网络连接。
 
 ### 下载与安装
 
-1. 前往 [GitHub Releases](https://github.com/NeoRF-Studio/NeoRF-Launcher/releases) 下载最新的 `NeoRF.exe`。
-2. 将 `NeoRF.exe` 放在有写入权限的文件夹中，例如桌面或非系统盘目录，然后直接运行。
+1. 前往 [GitHub Releases](https://github.com/NeoRF-Studio/NeoRF-Launcher/releases) 下载适用于系统的版本：Windows 使用 `NeoRF.exe`，Apple Silicon Mac 使用 `NeoRF-macOS-arm64.zip`。
+2. Windows 用户将 `NeoRF.exe` 放在有写入权限的文件夹中运行。macOS 用户解压 ZIP，并将 NeoRF 应用移至“应用程序”文件夹。首次打开时若系统提示无法验证，请确认从官方 Releases 下载后，在 Finder 中按住 Control 点按应用并选择“打开”。
+3. 打开“下载”页，选择需要的游戏版本和加载器进行安装。
+4. 打开“设置 > 启动设置”，根据需要调整游戏目录、Java 和内存设置。
+5. 返回“启动”页，选择账号和实例，点击启动按钮开始游戏。
 
-NeoRF 不需要安装程序，也不会写入注册表。启动器会在程序所在位置保存配置和游戏数据，因此不建议放进 `Program Files` 这类没有写入权限的目录。
-
-### 使用步骤
-
-1. 打开“下载”页，选择需要的游戏版本和加载器进行安装。
-2. 打开“设置 > 启动设置”，根据需要调整游戏目录、Java 和内存设置。
-3. 返回“启动”页，选择账号和实例，点击启动按钮开始游戏。
+Windows 版不需要安装程序，也不会写入注册表；建议将 `NeoRF.exe` 放在有写入权限的文件夹中。
 
 ## 数据位置
-
-所有数据都位于 `NeoRF.exe` 所在目录：
 
 ```text
 NeoRF.exe
@@ -56,11 +50,13 @@ NeoRF/         设置、账号、日志、更新文件和运行时缓存
 .minecraft/    游戏目录
 ```
 
-移动启动器时，把整个文件夹一起移动，配置和游戏数据会跟着走。
+Windows 版配置和游戏数据保存在 `NeoRF.exe` 所在目录。移动启动器时，把整个文件夹一起移动即可。
+
+macOS 版将配置和游戏数据保存在当前用户的应用程序支持目录中。
 
 ## 更新
 
-启动器启动时会检查 GitHub Releases。发现新版本后，可以在“设置 > 关于”中下载更新，安装完成后重新启动 NeoRF 即可使用新版本。
+Windows 启动器会在启动时检查 GitHub Releases，并可在“设置 > 关于”中安装更新。macOS 用户可在“设置 > 关于”中打开 Releases 页面手动下载新版。
 
 ## 数据与隐私
 

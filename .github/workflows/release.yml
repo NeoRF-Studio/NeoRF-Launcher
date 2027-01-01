@@ -108,3 +108,39 @@ jobs:
           files: signed/NeoRF.exe
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+
+  macos:
+    needs: windows
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.100.1'
+          targets: aarch64-apple-darwin
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core -> target
+      - name: Build NeoRF
+        working-directory: app
+        run: flutter build macos --release --no-codesign
+      - name: Package macOS app
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent \
+            app/build/macos/Build/Products/Release/neorf_launcher.app \
+            dist/NeoRF-macOS-arm64.zip
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/NeoRF-macOS-arm64.zip
+          prerelease: ${{ contains(github.ref_name, '-') }}
